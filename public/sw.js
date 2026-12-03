@@ -1,5 +1,5 @@
 /* Word Atlas offline cache: app shell network-first, everything else cache-first. */
-const VERSION = "atlas-v1";
+const VERSION = self.ATLAS_MANAGED ? "atlas-v3-managed" : "atlas-v3-static";
 const SHELL = `${VERSION}-shell`;
 const MEDIA = `${VERSION}-media`;
 
@@ -13,6 +13,12 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data === "word-atlas:deployment") {
+    event.ports[0]?.postMessage(self.ATLAS_MANAGED ? "managed" : "static");
+  }
+});
+
 async function trim(name, max) {
   const cache = await caches.open(name);
   const keys = await cache.keys();
@@ -23,7 +29,9 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || req.headers.has("range")) return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin) return;
+  if (url.origin !== location.origin || /\/api\/library(?:\/|$)/.test(url.pathname)) return;
+  const scope = new URL(self.registration.scope).pathname;
+  if (self.ATLAS_MANAGED && /^(?:atlas|local)(?:\/|$)/.test(url.pathname.slice(scope.length))) return;
   const isShell = req.mode === "navigate" || url.pathname.endsWith("/index.json");
   if (isShell) {
     event.respondWith(

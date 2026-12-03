@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { duck, playFile, preloadFiles } from "../lib/sound";
 import { dayKey, store } from "../store/store";
 
-const SEEN_KEY = "word-atlas:splash";
 const PALETTE: [string, number][] = [
   ["243,236,223", 0.58],
   ["230,180,87", 0.16],
@@ -15,11 +14,7 @@ export function shouldShowSplash() {
   if (!store.get().settings.splash) return false;
   const h = location.hash.replace(/^#\/?/, "");
   if (h && !h.startsWith("?")) return false; // deep links go straight to content
-  try {
-    return localStorage.getItem(SEEN_KEY) !== dayKey();
-  } catch {
-    return true;
-  }
+  return store.get().settings.splashSeenDay !== dayKey();
 }
 
 interface P {
@@ -208,11 +203,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
   const open = (sound = true) => {
     if (opening.current) return;
     opening.current = true;
-    try {
-      localStorage.setItem(SEEN_KEY, dayKey());
-    } catch {
-      /* optional */
-    }
+    store.settings({splashSeenDay:dayKey()});
     if (sound && store.get().settings.sfx) {
       void playFile("splash-burst.mp3", 0.55);
       void playFile("splash-door.mp3", 0.6, 0.12);

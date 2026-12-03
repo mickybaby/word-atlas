@@ -156,13 +156,8 @@ export function Galaxy({
 
   // First visit to the full galaxy: one quiet sentence explaining what it is.
   useEffect(() => {
-    if (mode !== "full") return;
-    try {
-      if (localStorage.getItem("word-atlas:galaxy-hello")) return;
-      localStorage.setItem("word-atlas:galaxy-hello", "1");
-    } catch {
-      return;
-    }
+    if (mode !== "full" || store.get().settings.galaxyHelloSeen) return;
+    store.settings({galaxyHelloSeen:true});
     const t = window.setTimeout(() => store.get().settings.sfx && void playFile("voice-galaxy-hello.mp3", 0.9), 900);
     return () => clearTimeout(t);
   }, [mode]);

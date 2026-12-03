@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import type { Accent } from "../atlas/types";
 import type { CardState, Grade } from "./srs";
+import { createPreferencesSync } from "./preferences-sync";
+import { createProgressSync, type SyncStatus } from "./progress-sync";
 
 export type QuizKind = "meaning" | "picture" | "listen" | "spell";
 export type Step = { id: string; kind: "intro" } | { id: string; kind: QuizKind; retry?: boolean; options?: string[] };
@@ -56,10 +58,13 @@ export interface Settings {
   spell: boolean;
   startLevel: number;
   onboarded: boolean;
-  dataset: "open" | "private";
+  dataset: "open" | "private" | "personal";
   ambience: "off" | "stars" | "rain" | "sea" | "forest" | "fire" | "voyage" | "cafe";
   ambienceVolume: number;
   splash: boolean;
+  atlasView: "grid" | "list" | "galaxy";
+  galaxyHelloSeen: boolean;
+  splashSeenDay: string;
 }
 
 export const defaultSettings: Settings = {
@@ -76,6 +81,9 @@ export const defaultSettings: Settings = {
   ambience: "stars",
   ambienceVolume: 0.45,
   splash: true,
+  atlasView: "grid",
+  galaxyHelloSeen: false,
+  splashSeenDay: "",
 };
 
 export const emptyProgress = (datasetId: string): Progress => ({
@@ -169,11 +177,24 @@ export function sanitizeSettings(v: unknown): Settings {
   if (typeof v.spell === "boolean") s.spell = v.spell;
   if (num(v.startLevel, 0, 5)) s.startLevel = Math.round(v.startLevel as number);
   if (typeof v.onboarded === "boolean") s.onboarded = v.onboarded;
-  if (v.dataset === "open" || v.dataset === "private") s.dataset = v.dataset;
+  if (v.dataset === "open" || v.dataset === "private" || v.dataset === "personal") s.dataset = v.dataset;
   if (["off", "stars", "rain", "sea", "forest", "fire", "voyage", "cafe"].includes(v.ambience as string)) s.ambience = v.ambience as Settings["ambience"];
   if (num(v.ambienceVolume, 0, 1)) s.ambienceVolume = v.ambienceVolume as number;
   if (typeof v.splash === "boolean") s.splash = v.splash;
+  if (v.atlasView === "grid" || v.atlasView === "list" || v.atlasView === "galaxy") s.atlasView=v.atlasView;
+  if (typeof v.galaxyHelloSeen === "boolean") s.galaxyHelloSeen=v.galaxyHelloSeen;
+  if (typeof v.splashSeenDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.splashSeenDay)) s.splashSeenDay=v.splashSeenDay;
   return s;
+}
+
+function localSettings() {
+  const raw=read<Record<string,unknown>>(SETTINGS_KEY) ?? {};
+  try{
+    raw.atlasView ??= localStorage.getItem("word-atlas:view");
+    raw.galaxyHelloSeen ??= Boolean(localStorage.getItem("word-atlas:galaxy-hello"));
+    raw.splashSeenDay ??= localStorage.getItem("word-atlas:splash");
+  }catch{/* local storage can be disabled */}
+  return sanitizeSettings(raw);
 }
 
 /* ---------- store ---------- */
@@ -182,12 +203,20 @@ interface State {
   progress: Progress;
   settings: Settings;
   saveError: boolean;
+  preferencesOwner: string | null;
+  preferencesStatus: SyncStatus | null;
+  progressOwner: string | null;
+  syncStatus: SyncStatus | null;
 }
 
 let state: State = {
   progress: emptyProgress("word-atlas-open"),
-  settings: sanitizeSettings(read(SETTINGS_KEY)),
+  settings: localSettings(),
   saveError: false,
+  preferencesOwner: null,
+  preferencesStatus: null,
+  progressOwner: null,
+  syncStatus: null,
 };
 const listeners = new Set<() => void>();
 let saveTimer: number | undefined;
@@ -195,6 +224,10 @@ let saveTimer: number | undefined;
 let dirty = false;
 /** Progress is written only after it has been read from storage for this dataset. */
 let loadedId: string | null = null;
+type Sync = ReturnType<typeof createProgressSync>;
+let activeSync: Sync | undefined;
+let preferenceSync: ReturnType<typeof createPreferencesSync> | undefined;
+const syncs = new Map<string, Sync>();
 
 function emit() {
   listeners.forEach((l) => l());
@@ -210,8 +243,8 @@ export function flush() {
   window.clearTimeout(saveTimer);
   if (!dirty) return;
   dirty = false;
-  const progressOk = loadedId !== state.progress.datasetId || write(progressKey(state.progress.datasetId), state.progress);
-  const ok = progressOk && write(SETTINGS_KEY, state.settings);
+  const progressOk = !!activeSync || loadedId !== state.progress.datasetId || write(progressKey(state.progress.datasetId), state.progress);
+  const ok = progressOk && (!!preferenceSync || write(SETTINGS_KEY, state.settings));
   if (ok === state.saveError) {
     state = { ...state, saveError: !ok };
     emit();
@@ -219,14 +252,25 @@ export function flush() {
 }
 
 if (typeof window !== "undefined") {
-  window.addEventListener("pagehide", flush);
-  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());
+  const syncOnHide = () => {
+    flush();
+    if (activeSync) void activeSync.flush();
+    void preferenceSync?.flush();
+  };
+  window.addEventListener("pagehide", syncOnHide);
+  const refreshRemote=()=>{void activeSync?.flush(true);void preferenceSync?.flush(true);};
+  window.addEventListener("online",refreshRemote);
+  window.addEventListener("focus",refreshRemote);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") syncOnHide();
+    else refreshRemote();
+  });
   // Another tab saved: adopt its data instead of keeping a stale copy.
   window.addEventListener("storage", (e) => {
     if (!e.newValue) return;
     try {
-      if (e.key === SETTINGS_KEY) state = { ...state, settings: sanitizeSettings(JSON.parse(e.newValue)) };
-      else if (e.key === progressKey(state.progress.datasetId))
+      if (!preferenceSync && e.key === SETTINGS_KEY) state = { ...state, settings: localSettings() };
+      else if (!activeSync && e.key === progressKey(state.progress.datasetId))
         state = { ...state, progress: sanitizeProgress(JSON.parse(e.newValue), state.progress.datasetId) };
       else return;
       emit();
@@ -242,18 +286,105 @@ export const store = {
     listeners.add(l);
     return () => listeners.delete(l);
   },
-  useDataset(datasetId: string) {
+  usePreferences(owner:string|null){
+    if(state.preferencesOwner===owner)return;
     flush();
-    state = { ...state, progress: sanitizeProgress(read(progressKey(datasetId)), datasetId) };
+    preferenceSync?.close();
+    preferenceSync=undefined;
+    state={...state,preferencesOwner:owner,preferencesStatus:owner?"loading":null,
+      settings:owner?{...defaultSettings}:localSettings()};
+    if(!owner){emit();return;}
+    const sync=createPreferencesSync(owner,(values,preferencesStatus)=>{
+      if(preferenceSync!==sync)return;
+      const settings=sanitizeSettings(values);
+      if(settings.dataset==="private")settings.dataset="open";
+      state={...state,preferencesStatus,settings};
+      emit();
+    });
+    preferenceSync=sync;
+    sync.start();
+  },
+  flushPreferences(refresh=false) {return preferenceSync?.flush(refresh);},
+  hasLocalPreferences(){
+    if(!preferenceSync)return false;
+    try {
+      return [SETTINGS_KEY,"word-atlas:view","word-atlas:galaxy-hello","word-atlas:splash"]
+        .some(key=>localStorage.getItem(key)!==null);
+    } catch { return false; }
+  },
+  restoreLocalPreferences(){
+    if(!preferenceSync)return false;
+    const settings=localSettings();
+    if(settings.dataset==="private")settings.dataset="open";
+    preferenceSync.update(settings);
+    return true;
+  },
+  useDataset(datasetId: string, owner: string | null = null) {
+    if (loadedId === datasetId && state.progressOwner === owner) return;
+    flush();
+    activeSync?.close();
+    activeSync = undefined;
     loadedId = datasetId;
+    state = {
+      ...state, progressOwner:owner, syncStatus:owner ? "loading" : null,
+      progress:owner ? emptyProgress(datasetId) : sanitizeProgress(read(progressKey(datasetId)),datasetId),
+    };
+    if (owner) {
+      const key=owner+":"+datasetId;
+      let sync=syncs.get(key);
+      if (!sync) {
+        sync=createProgressSync({owner,datasetId,sanitize:sanitizeProgress,present:(progress,syncStatus)=>{
+          if(activeSync!==sync) return;
+          state={...state,progress,syncStatus};
+          emit();
+        }});
+        syncs.set(key,sync);
+      }
+      activeSync=sync;
+      sync.open();
+    } else emit();
+  },
+  leaveAccount() {
+    if (!activeSync) return;
+    flush();
+    for (const sync of syncs.values()) sync.close();
+    activeSync=undefined;
+    syncs.clear();
+    loadedId=null;
+    state={...state,progress:emptyProgress(state.progress.datasetId),progressOwner:null,syncStatus:null};
     emit();
+  },
+  syncProgress(refresh = false) { return activeSync?.flush(refresh); },
+  hasLocalProgress() {
+    if (!activeSync) return false;
+    const p=sanitizeProgress(read(progressKey(state.progress.datasetId)),state.progress.datasetId);
+    return Boolean(Object.keys(p.cards).length || p.bookmarks.length || Object.keys(p.days).length ||
+      p.typing.length || p.session || p.mistakes.length);
+  },
+  restoreLocalProgress() {
+    if (!this.hasLocalProgress()) return false;
+    const datasetId=state.progress.datasetId;
+    this.progress(()=>sanitizeProgress(read(progressKey(datasetId)),datasetId));
+    if (activeSync) void activeSync.flush();
+    return true;
   },
   progress(fn: (p: Progress) => Progress) {
-    state = { ...state, progress: fn(state.progress) };
-    emit();
-    scheduleSave();
+    const progress=fn(state.progress);
+    if (progress===state.progress) return;
+    state = { ...state, progress };
+    if (activeSync) activeSync.update(progress);
+    else {
+      emit();
+      scheduleSave();
+    }
   },
   settings(patch: Partial<Settings>) {
+    if(preferenceSync){
+      if(patch.dataset==="private")patch={...patch,dataset:"open"};
+      const changed=Object.fromEntries(Object.entries(patch).filter(([key,value])=>!Object.is(state.settings[key as keyof Settings],value)));
+      if(Object.keys(changed).length)preferenceSync.update(changed);
+      return;
+    }
     state = { ...state, settings: { ...state.settings, ...patch } };
     emit();
     scheduleSave();
@@ -307,16 +438,17 @@ export function importBackup(text: string): { ok: true; cards: number } | { ok: 
   const id = state.progress.datasetId;
   if (data.progress.datasetId !== id) return { ok: false, error: "备份来自另一个词库，请先切换到对应词库。" };
   const progress = sanitizeProgress({ ...data.progress, session: null }, id);
-  state = { ...state, progress, settings: { ...sanitizeSettings(data.settings), onboarded: true } };
-  emit();
+  const settings = { ...sanitizeSettings(data.settings), onboarded:true };
+  state = { ...state, progress };
+  activeSync?.update(progress);
+  store.settings(settings);
   markDirty();
   flush();
   return { ok: true, cards: Object.keys(progress.cards).length };
 }
 
 export function resetProgress() {
-  state = { ...state, progress: emptyProgress(state.progress.datasetId) };
-  emit();
+  store.progress(current=>emptyProgress(current.datasetId));
   markDirty();
   flush();
 }

@@ -12,6 +12,7 @@ import urllib.request
 import urllib.error
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+PROMPTS = json.loads(pathlib.Path(__file__).with_name("prompts.json").read_text(encoding="utf-8"))
 FORGE = ROOT / ".local" / "forge"
 SECRETS = pathlib.Path(os.environ.get("ATLAS_SECRETS", pathlib.Path.home() / ".config" / "word-atlas"))
 

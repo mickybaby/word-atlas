@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sanitizeProgress, sanitizeSettings } from "./store";
+import { mergeProgress } from "./progress-sync";
+import { emptyProgress, sanitizeProgress, sanitizeSettings } from "./store";
 
 const card = { due: 1, s: 2, d: 5, el: 0, sd: 1, ls: 0, reps: 1, lapses: 0, st: 2, seen: 1 };
 
@@ -28,4 +29,21 @@ test("rejects other versions and unknown settings", () => {
   assert.equal(s.dailyNew, 10);
   assert.equal(s.theme, "dark");
   assert.equal(s.retention, 0.9);
+});
+
+test("merges independent device activity without reviving removed bookmarks", () => {
+  const date = "2026-12-03";
+  const base = { ...emptyProgress("word-atlas-open"), bookmarks: ["old"], days: { [date]: { n: 0, r: 1, c: 0, t: 12 } } };
+  const local = { ...base, bookmarks: ["local"], days: { [date]: { n: 0, r: 2, c: 0, t: 20 } } };
+  const remote = { ...base, bookmarks: ["remote", "old"], days: { [date]: { n: 1, r: 2, c: 1, t: 19 } } };
+  const merged = mergeProgress(base, local, remote);
+  assert.deepEqual(merged.bookmarks, ["local", "remote"]);
+  assert.deepEqual(merged.days[date], { n: 1, r: 3, c: 1, t: 27 });
+});
+
+test("keeps the most recent review when both devices changed one card", () => {
+  const base = emptyProgress("word-atlas-open");
+  const local = { ...base, cards: { word: { ...card, st: 2 as const, last: 10 } } };
+  const remote = { ...base, cards: { word: { ...card, st: 2 as const, last: 20 } } };
+  assert.equal(mergeProgress(base, local, remote).cards.word.last, 20);
 });

@@ -1,4 +1,4 @@
-import { Download, RotateCcw, Upload } from "lucide-react";
+import { BookOpen, Download, RotateCcw, Upload } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { useAtlas } from "../atlas/context";
 import { isMastered } from "../store/srs";
@@ -8,6 +8,8 @@ import { streakOf } from "./Today";
 
 export function Me({ privateAvailable }: { privateAvailable: boolean }) {
   const atlas = useAtlas();
+  const syncStatus = useStore(s=>s.syncStatus);
+  const preferencesStatus = useStore(s=>s.preferencesStatus);
   const progress = useStore((s) => s.progress);
   const settings = useStore((s) => s.settings);
   const saveError = useStore((s) => s.saveError);
@@ -51,8 +53,7 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
   return (
     <div className="page me">
       <header className="page-head">
-        <p className="eyebrow">我的</p>
-        <h1 className="display">你的星空</h1>
+        <h1 className="display">我的学习</h1>
       </header>
 
       <section className="stat-strip">
@@ -181,9 +182,28 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
 
         <section className="panel">
           <h3 className="eyebrow">数据</h3>
-          <p className="muted">进度只存在这台设备的浏览器里：没有账号，没有服务器。换设备时，导出备份再导入即可。</p>
+          <p className="muted">{syncStatus
+            ? "学习进度按账号保存，换设备登录后可以继续学习。"
+            : "学习进度保存在这台设备的浏览器。换设备时，可以先导出备份，再导入到对应词库。"}</p>
+          {syncStatus && <p className={syncStatus==="error" ? "warn-text" : "muted"} role="status">
+            {syncStatus==="error" ? "学习记录暂未同步。" : syncStatus==="synced" ? "已同步" : "正在同步…"}
+            {syncStatus==="error" && <> <button className="link" onClick={()=>void store.syncProgress(true)}>重试同步</button></>}
+          </p>}
+          {preferencesStatus && <p className={preferencesStatus==="error" ? "warn-text" : "muted"} role="status">
+            {preferencesStatus==="synced" ? "偏好设置已同步" : preferencesStatus==="error" ? "偏好设置暂未同步。" : "正在同步偏好设置…"}
+            {preferencesStatus==="error" && <> <button className="link" onClick={()=>void store.flushPreferences(true)}>重试同步</button></>}
+          </p>}
           {saveError && <p className="warn-text">浏览器拒绝保存（可能是隐私模式或空间已满）。请尽快导出备份。</p>}
           <div className="data-actions">
+            <a className="btn btn-ghost" href="#/library"><BookOpen size={18} /> 我的词库</a>
+            {preferencesStatus && store.hasLocalPreferences() && <button className="btn btn-ghost" onClick={()=>{
+              if(confirm("确认本机偏好属于当前账号？导入会替换账号的偏好设置。") && store.restoreLocalPreferences())
+                toast("本机偏好已导入，正在同步。");
+            }}>导入本机偏好</button>}
+            {syncStatus && store.hasLocalProgress() && <button className="btn btn-ghost" onClick={()=>{
+              if(confirm("确认本机旧记录属于当前账号？导入会替换当前词库的学习记录。") && store.restoreLocalProgress())
+                toast("旧记录已导入，正在同步。");
+            }}>导入本机旧记录</button>}
             <button className="btn btn-ghost" onClick={download}>
               <Download size={18} /> 导出备份
             </button>

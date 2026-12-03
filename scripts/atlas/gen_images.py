@@ -12,15 +12,9 @@ import subprocess
 import threading
 import time
 
-from common import FORGE, load_env, post_json, with_retry
+from common import FORGE, PROMPTS, load_env, post_json, with_retry
 
-STYLE = (
-    "Mid-century modern editorial illustration, like a plate from a vintage illustrated field guide. "
-    "Strict limited palette: deep ink navy, warm terracotta, mustard ochre, muted sage green and soft sky blue on warm cream paper. "
-    "Flat geometric shapes, confident clean silhouettes, subtle risograph grain and paper texture, gentle shading, "
-    "one clear focal subject with generous negative space, centered square composition, calm and charming mood. "
-    "Absolutely no text, letters, words, numbers, captions, signs, logos, watermarks or frames."
-)
+STYLE = PROMPTS["image"]
 
 MODEL = "gpt-image-2.5-flare"
 

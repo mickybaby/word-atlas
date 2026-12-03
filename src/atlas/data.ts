@@ -1,5 +1,6 @@
 import type { Atlas, Entry, IndexRow, WordRef } from "./types";
 import { MEDIA } from "./types";
+import { library } from "../library/client";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const url = (p: string) => `${BASE}/atlas/${p}`;
@@ -14,12 +15,16 @@ interface IndexFile {
   topics: [string, string][];
   cefr: string[];
   words: IndexRow[];
+  media?: [string, ...Array<string | null>][];
 }
 
-export async function loadOpenAtlas(): Promise<Atlas> {
-  const res = await fetch(url("index.json"));
-  if (!res.ok) throw new Error(`词库索引加载失败（${res.status}）`);
-  const idx = (await res.json()) as IndexFile;
+export async function loadOpenAtlas(managed = false): Promise<Atlas> {
+  const idx = managed
+    ? await library<IndexFile>("/catalog/index")
+    : await fetch(url("index.json")).then(async (res) => {
+        if (!res.ok) throw new Error(`词库索引加载失败（${res.status}）`);
+        return (await res.json()) as IndexFile;
+      });
   const words: WordRef[] = idx.words.map((r, order) => ({
     id: r[0],
     word: r[1],
@@ -33,6 +38,9 @@ export async function loadOpenAtlas(): Promise<Atlas> {
   const byId = new Map(words.map((w) => [w.id, w]));
   const cache = new Map<string, Entry>();
   const pending = new Map<number, Promise<void>>();
+  const pendingEntries = new Map<string, Promise<Entry>>();
+  const media = new Map(idx.media?.map(([id, ...paths]) => [id, paths]));
+  const kinds = ["img", "uk", "us", "ex", "ex2"];
 
   const loadChunk = (n: number) => {
     let p = pending.get(n);
@@ -69,17 +77,40 @@ export async function loadOpenAtlas(): Promise<Atlas> {
       if (hit) return hit;
       const ref = byId.get(id);
       if (!ref) throw new Error(`没有找到词条 ${id}`);
+      if (managed) {
+        let pending = pendingEntries.get(id);
+        if (!pending) {
+          pending = library<Entry>(`/catalog/entry/${encodeURIComponent(id)}`)
+            .then((entry) => {
+              cache.set(id, entry);
+              return entry;
+            })
+            .finally(() => pendingEntries.delete(id));
+          pendingEntries.set(id, pending);
+        }
+        return pending;
+      }
       await loadChunk(Math.floor(ref.order / idx.chunk));
       const e = cache.get(id);
       if (!e) throw new Error(`没有找到词条 ${id}`);
       return e;
     },
     img: (ref, size = "full") =>
-      ("media" in ref && typeof ref.media === "number" ? ref.media : (ref as Entry).m) & MEDIA.img
-        ? url(`${size === "thumb" ? "thumb" : "img"}/${ref.id}.webp`)
-        : null,
+      managed
+        ? (size === "full" ? cache.get(ref.id)?.media?.img : null) ||
+          media.get(ref.id)?.[0] ||
+          null
+        : ("media" in ref && typeof ref.media === "number"
+              ? ref.media
+              : (ref as Entry).m) & MEDIA.img
+          ? url(`${size === "thumb" ? "thumb" : "img"}/${ref.id}.webp`)
+          : null,
     audio(ref, kind) {
-      const m = "media" in ref && typeof ref.media === "number" ? ref.media : (ref as Entry).m;
+      if (managed) return media.get(ref.id)?.[kinds.indexOf(kind)] ?? null;
+      const m =
+        "media" in ref && typeof ref.media === "number"
+          ? ref.media
+          : (ref as Entry).m;
       const bit = MEDIA[kind];
       return m & bit ? url(`audio/${kind}/${ref.id}.mp3`) : null;
     },
@@ -102,17 +133,26 @@ interface PrivateWord {
   sentenceAudio?: string | null;
 }
 
-export async function loadPrivateAtlas(open: Atlas | null): Promise<Atlas | null> {
+export async function loadPrivateAtlas(
+  open: Atlas | null,
+): Promise<Atlas | null> {
   let res: Response;
   try {
     res = await fetch("/local/catalog.json", { cache: "no-store" });
   } catch {
     return null;
   }
-  if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) return null;
-  const cat = (await res.json()) as { id: string; name: string; words: PrivateWord[] };
+  if (!res.ok || !(res.headers.get("content-type") || "").includes("json"))
+    return null;
+  const cat = (await res.json()) as {
+    id: string;
+    name: string;
+    words: PrivateWord[];
+  };
   const entries = new Map<string, Entry>();
-  const twins = new Map(open?.words.map((o) => [o.word.toLowerCase(), o]) ?? []);
+  const twins = new Map(
+    open?.words.map((o) => [o.word.toLowerCase(), o]) ?? [],
+  );
   const words: WordRef[] = cat.words.map((w, order) => {
     const twin = twins.get(w.word.toLowerCase());
     const pos = (w.meaning.match(/·\s*([a-z]+\.)\s*$/) || [])[1] || "";
@@ -131,7 +171,11 @@ export async function loadPrivateAtlas(open: Atlas | null): Promise<Atlas | null
       tip: w.hint,
       cefr: twin ? (open?.cefr[twin.cefr] ?? "B1") : "B1",
       topic: twin ? (open?.topics[twin.topic]?.[0] ?? "thinking") : "thinking",
-      m: (w.image ? MEDIA.img : 0) | (w.uk ? MEDIA.uk : 0) | (w.us ? MEDIA.us : 0) | (w.sentenceAudio ? MEDIA.ex : 0),
+      m:
+        (w.image ? MEDIA.img : 0) |
+        (w.uk ? MEDIA.uk : 0) |
+        (w.us ? MEDIA.us : 0) |
+        (w.sentenceAudio ? MEDIA.ex : 0),
       media: { img: w.image, uk: w.uk, us: w.us, ex: w.sentenceAudio },
     });
     return {

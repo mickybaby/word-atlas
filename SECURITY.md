@@ -2,13 +2,13 @@
 
 ## 数据去哪里
 
-词光没有账号、服务器端存储、统计或追踪。学习进度只保存在当前浏览器的 localStorage，可以在「我的」里导出为 JSON 备份。导入备份时会逐字段校验，畸形数据会被丢弃。
+独立静态版可直接浏览图鉴。接入 PostgreSQL 和 RustFS 的在线版需要登录。在线版的学习进度按账号存储在 PostgreSQL，静态版保存在浏览器。可以在「我的学习 → 数据」导出备份。个人词库的账号、草稿和素材由服务器存储，通过登录校验访问。选择生成内容时，所需的单词、例句或场景描述会发送给管理员配置的生成服务。
 
-Word Atlas has no accounts, server-side storage, analytics or tracking. Progress lives in the browser's localStorage and can be exported as JSON. Imported backups are validated field by field.
+The public atlas requires no account. Learning progress lives in the browser and can be exported. Personal library accounts, drafts and media are stored on the server and require authentication. Generation sends the necessary words, examples or scenes to the providers configured by the administrator.
 
 ## 凭据 / Credentials
 
-网页运行不需要任何 API key。只有 `scripts/atlas/` 中的内容生成脚本需要调用模型服务，它们从环境变量（`SUB2_BASE_URL`、`SUB2_API_KEY`、`ELEVENLABS_API_KEY`）或仓库外的目录（`ATLAS_SECRETS`）读取凭据，不会写入仓库。
+浏览公共图鉴、编辑词条和播放已有素材无需 API 密钥。个人词库的生成 API 凭据由后端读取，离线生成脚本也可使用 `ATLAS_SECRETS`。
 
 - 不要使用 `VITE_*` 变量存放凭据，它们会被打包进浏览器代码。
 - 公开前运行 `npm run pack:public`，它会按白名单导出并扫描凭据和个人路径。扫描是辅助手段，不能替代人工检查。

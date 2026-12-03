@@ -1,0 +1,146 @@
+.access-page {
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at 50% 34%, var(--fill), transparent 72%);
+}
+.access-page > header {
+  display: flex;
+  align-items: center;
+  min-height: 74px;
+  padding: 14px max(22px, calc((100vw - 1150px) / 2));
+  border-bottom: 1px solid var(--line);
+}
+.access-page > main {
+  display: grid;
+  place-items: start center;
+  padding: clamp(28px, 7vh, 65px) 18px;
+}
+.access-page.is-login {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.access-page.is-login > main {
+  align-items: safe center;
+}
+.access-page.is-login .access-card > h1,
+.access-page.is-login .access-card > p {
+  text-align: center;
+}
+.access-card,
+.access-dialog {
+  width: min(100%, 454px);
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: clamp(20px, 4vw, 30px);
+  box-shadow: 0 20px 70px #070a1638;
+}
+.access-card h1,
+.access-dialog h2,
+.profile-security h2 {
+  margin: 0;
+}
+.access-card h1 {
+  font-size: clamp(27px, 5vw, 34px);
+  line-height: 1.18;
+}
+.access-card > p,
+.access-dialog > p {
+  margin: 7px 0 0;
+  color: var(--ink-3);
+}
+.access-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 21px;
+}
+.access-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 650;
+}
+.access-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+.access-password {
+  position: relative;
+  display: block;
+}
+.access-password input {
+  padding-inline-end: 43px;
+}
+.access-password button {
+  position: absolute;
+  inset-inline-end: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.access-switch {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  color: var(--ink-3);
+}
+.access-switch a {
+  color: var(--ochre-ink);
+  font-weight: 650;
+}
+.access-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.access-card .access-actions .btn {
+  width: 100%;
+}
+.access-dialog {
+  max-width: calc(100vw - 28px);
+}
+.access-dialog::backdrop {
+  background: #090e1bc0;
+}
+.profile-security {
+  margin-top: 18px;
+  padding: 20px;
+}
+.profile-security h2 {
+  font-size: 19px;
+}
+.profile-security-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 14px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.profile-security-row span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vip-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 3px 7px;
+  margin-inline-start: 7px;
+  font-size: 12px;
+  font-weight: 750;
+  color: #ffdea6;
+  background: #463523;
+  border: 1px solid #826543;
+  border-radius: 6px;
+  vertical-align: middle;
+}

@@ -3,10 +3,16 @@ import { transition } from "./motion";
 
 export type Route =
   | { page: "today" }
+  | { page: "login" }
+  | { page: "register" }
+  | { page: "password" }
   | { page: "atlas"; topic?: string; level?: string; q?: string; view?: string }
   | { page: "learn" }
   | { page: "practice" }
   | { page: "me" }
+  | { page: "library" }
+  | { page: "profile" }
+  | { page: "admin" }
   | { page: "about" };
 
 export interface Location {
@@ -23,8 +29,14 @@ function parse(hash: string): Location {
   let route: Route = { page: "today" };
   if (seg[0] === "atlas")
     route = { page: "atlas", topic: params.get("topic") || undefined, level: params.get("level") || undefined, q: params.get("q") || undefined, view: params.get("view") || undefined };
+  else if (seg[0] === "login") route = { page: "login" };
+  else if (seg[0] === "register") route = { page: "register" };
+  else if (seg[0] === "password") route = { page: "password" };
   else if (seg[0] === "learn") route = { page: "learn" };
   else if (seg[0] === "practice") route = { page: "practice" };
+  else if (seg[0] === "profile") route = { page: "profile" };
+  else if (seg[0] === "admin") route = { page: "admin" };
+  else if (seg[0] === "library") route = { page: "library" };
   else if (seg[0] === "me") route = { page: "me" };
   else if (seg[0] === "about") route = { page: "about" };
   else if (seg[0] === "w" && seg[1]) return { route: { page: "atlas" }, word: decodeURIComponent(seg[1]) };

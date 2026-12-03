@@ -43,7 +43,7 @@ function audio() {
     master = ctx.createGain();
     master.connect(ctx.destination);
   }
-  if (ctx.state === "suspended") void ctx.resume();
+  if (ctx.state !== "running" && ctx.state !== "closed") void ctx.resume().catch(() => {});
   return ctx;
 }
 
@@ -55,7 +55,7 @@ function load(file: string) {
       ? fetch(BASE + file)
           .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
           .then((b) => c.decodeAudioData(b))
-          .catch(() => null)
+          .catch(() => { buffers.delete(file); return null; })
       : Promise.resolve(null);
     buffers.set(file, p);
   }
@@ -103,6 +103,8 @@ export async function cue(name: Cue) {
 
 let amb: { id: AmbienceId; src: AudioBufferSourceNode; gain: GainNode } | null = null;
 let ambVolume = 0.5;
+let requested: AmbienceId | null = null;
+let sequence = 0;
 let ducked = false;
 const level = () => ambVolume * (ducked ? 0.35 : 1) * 0.9;
 
@@ -115,25 +117,31 @@ function fadeTo(g: GainNode, v: number, seconds: number) {
 
 export async function setAmbience(id: AmbienceId | null, volume = ambVolume) {
   ambVolume = volume;
-  if (amb && amb.id === id) {
+  const c = id ? audio() : ctx;
+  if (requested !== id) {
+    requested = id;
+    sequence++;
+  }
+  const turn = sequence;
+  if (amb?.id === id) {
     fadeTo(amb.gain, level(), 0.4);
-    return;
+    return true;
   }
   const old = amb;
   amb = null;
-  if (old) {
-    fadeTo(old.gain, 0, 1.2);
-    old.src.stop(ctx!.currentTime + 1.3);
+  if (old && c) {
+    fadeTo(old.gain, 0, 0.4);
+    old.src.stop(c.currentTime + 0.45);
   }
-  if (!id) return;
-  const c = audio();
-  if (!c || !master) return;
+  if (!id) return true;
+  if (!c || !master) return false;
   const buf = await load(`amb-${id}.mp3`);
-  if (!buf || amb) return;
+  if (turn !== sequence) return true;
+  if (!buf) return false;
+  if (ambienceId() === id) return true;
   const src = c.createBufferSource();
   src.buffer = buf;
   src.loop = true;
-  // Skip the decoder's padding at both ends so the loop is seamless.
   src.loopStart = 0.06;
   src.loopEnd = buf.duration - 0.06;
   const gain = c.createGain();
@@ -141,7 +149,8 @@ export async function setAmbience(id: AmbienceId | null, volume = ambVolume) {
   src.connect(gain).connect(master);
   src.start(0, 0.06);
   amb = { id, src, gain };
-  fadeTo(gain, level(), 2);
+  fadeTo(gain, level(), 0.6);
+  return true;
 }
 
 /** Lower the ambience while a word or sentence is being spoken. */

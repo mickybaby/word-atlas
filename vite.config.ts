@@ -1,8 +1,9 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import fs from "node:fs";
 import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { createLibrary } from "./server/library.mjs";
 // Local-only content is never copied into dist or the public archive.
 function localMedia(
   req: IncomingMessage,
@@ -84,22 +85,75 @@ function localMedia(
     res.end();
   }
 }
-export default defineConfig({
-  // Deploy under a sub-path with ATLAS_BASE=/words/ npm run build
-  base: process.env.ATLAS_BASE || "/",
-  plugins: [
-    react(),
-    {
-      name: "private-local-library",
-      configureServer(server) {
-        server.middlewares.use(localMedia);
+export default defineConfig(({ mode }) => {
+  const env = {
+    ...loadEnv(mode, process.cwd(), ["ATLAS_", "SUB2_", "ELEVENLABS_"]),
+    ...process.env,
+  };
+  const base = "/" + (env.ATLAS_BASE || "").replace(/^\/+|\/+$/g, "");
+  const normalizedBase = base === "/" ? base : base + "/";
+  const dbPath = path.resolve(env.ATLAS_DB || ".local/personal/atlas.sqlite");
+  return {
+    // Deploy under a sub-path with ATLAS_BASE=/words/ npm run build
+    base: normalizedBase,
+    plugins: [
+      react(),
+      {
+        name: "personal-library",
+        configureServer(server) {
+          const library = createLibrary({
+            root: server.config.root,
+            base: normalizedBase,
+            env,
+          });
+          server.middlewares.use(library.middleware);
+          server.httpServer?.once("close", () => {
+            void library.stop().catch((error: Error) => console.error("Word Atlas shutdown:", error.name));
+          });
+          library.start();
+        },
+        configurePreviewServer(server) {
+          if (!env.ATLAS_DATABASE_URL) return;
+          const library = createLibrary({
+            root: server.config.root,
+            base: normalizedBase,
+            env,
+            production: true,
+          });
+          server.middlewares.use(library.middleware);
+          server.httpServer?.once("close", () => {
+            void library.stop().catch((error: Error) => console.error("Word Atlas shutdown:", error.name));
+          });
+          library.start();
+        },
       },
-      configurePreviewServer(server) {
-        server.middlewares.use(localMedia);
+      {
+        name: "private-local-library",
+        configureServer(server) {
+          server.middlewares.use(localMedia);
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use(localMedia);
+        },
+      },
+    ],
+    server: {
+      port: 5188,
+      strictPort: true,
+      fs: {
+        deny: [
+          "**/.local/**",
+          ".env",
+          ".env.*",
+          "*.{crt,pem}",
+          "**/.git/**",
+          ...(env.ATLAS_DATABASE_URL ? ["**/public/atlas/**", "**/dist/atlas/**"] : []),
+          dbPath,
+          dbPath + "-*",
+        ],
       },
     },
-  ],
-  server: { port: 5188, strictPort: true },
-  preview: { port: 5188, strictPort: true },
-  build: { chunkSizeWarningLimit: 600 },
+    preview: { port: 5188, strictPort: true },
+    build: { chunkSizeWarningLimit: 600 },
+  };
 });

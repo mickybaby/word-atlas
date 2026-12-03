@@ -24,7 +24,7 @@
 
 ---
 
-Word Atlas is an illustrated IELTS vocabulary app for Chinese-speaking learners. Connect words with scenes and pronunciation, practise active recall, and return to them with FSRS spaced repetition. No account required. Learning progress stays on your device.
+Word Atlas is an illustrated IELTS vocabulary app for Chinese-speaking learners. Connect words with scenes and pronunciation, practise active recall, and return to them with FSRS spaced repetition. The standalone static edition needs no account. The managed online edition requires sign-in. Learning progress syncs per account online and stays in the browser in the static edition.
 
 > **Version scope:** This repository contains the open-source foundation of Word Atlas and its dataset. The hosted website evolves separately and may have different features. The code and dataset here remain available under their respective MIT and CC BY 4.0 licenses.
 
@@ -77,7 +77,7 @@ Listen to a sample: **abandon** — [UK](public/atlas/audio/uk/abandon.mp3) · [
 
 ## Quick start
 
-Requires **Node.js 20+** and npm. This repository includes the full image and audio collection, so the initial download can take time.
+Requires **Node.js 22.20+** and npm. This repository includes the full image and audio collection, so the initial download can take time.
 
 ```bash
 git clone --depth 1 https://github.com/designfuchen/word-atlas.git

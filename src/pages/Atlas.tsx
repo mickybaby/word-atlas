@@ -1,12 +1,12 @@
 import { Grid3x3, List, Search, Sparkles, X } from "lucide-react";
 import { Galaxy } from "../galaxy/Galaxy";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtlas } from "../atlas/context";
 import type { WordRef } from "../atlas/types";
 import { morphFrom } from "../lib/motion";
 import { go, openWord, type Route } from "../lib/router";
 import { isMastered } from "../store/srs";
-import { useStore } from "../store/store";
+import { store,useStore } from "../store/store";
 import { Illustration } from "../ui/Illustration";
 import { searchAtlas } from "../ui/Palette";
 import { Speak } from "../ui/Speak";
@@ -21,15 +21,6 @@ const STATUS: [Status, string][] = [
 ];
 
 type View = "grid" | "list" | "galaxy";
-function readView(): View {
-  try {
-    const v = localStorage.getItem("word-atlas:view");
-    return v === "list" || v === "galaxy" ? v : "grid";
-  } catch {
-    return "grid";
-  }
-}
-
 export function AtlasPage({
   route,
 }: {
@@ -40,17 +31,10 @@ export function AtlasPage({
   const bookmarks = useStore((s) => s.progress.bookmarks);
   const [q, setQ] = useState(route.q ?? "");
   const [status, setStatus] = useState<Status>("all");
-  const [view, setViewState] = useState<View>(() =>
-    route.view === "galaxy" || route.view === "list" || route.view === "grid"
-      ? route.view
-      : readView(),
-  );
-  // Follow the URL when a link switches views while this page is already open.
-  useEffect(() => {
-    if (route.view === "grid" || route.view === "list" || route.view === "galaxy") setViewState(route.view);
-  }, [route.view]);
+  const preferredView=useStore(s=>s.settings.atlasView);
+  const view:View=route.view==="galaxy"||route.view==="list"||route.view==="grid" ? route.view : preferredView;
   const setView = (v: View) => {
-    setViewState(v);
+    store.settings({atlasView:v});
     go(
       {
         page: "atlas",
@@ -64,14 +48,6 @@ export function AtlasPage({
   };
   const topic = route.topic;
   const level = route.level;
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("word-atlas:view", view);
-    } catch {
-      /* optional */
-    }
-  }, [view]);
 
   const list = useMemo(() => {
     const saved = new Set(bookmarks);
@@ -99,12 +75,10 @@ export function AtlasPage({
         <div>
           <p className="eyebrow">图鉴 · {atlas.count.toLocaleString()} 词</p>
           <h1 className="display">
-            每个词，
-            <br className="br-sm" />
-            都有一幅画。
+            {atlas.id.startsWith("account-") ? "我的词库" : "看图学词，在语境中理解。"}
           </h1>
           <p className="lede">
-            {atlas.examples.toLocaleString()} 条原创例句 · 英美发音 · 按难度和 {atlas.topics.length} 个雅思话题整理
+            {atlas.id.startsWith("account-") ? "按难度和主题浏览自己的词条" : `${atlas.examples.toLocaleString()} 条原创例句 · 英美发音 · 按难度和 ${atlas.topics.length} 个雅思话题整理`}
           </p>
         </div>
         <label className="search">
