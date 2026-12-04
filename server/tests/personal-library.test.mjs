@@ -1,18 +1,22 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
 import { test } from "node:test";
-import { createLibrary } from "./library.mjs";
+import { launch } from "./support.mjs";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
+const root = fileURLToPath(new URL("../../", import.meta.url));
 
-test("private imports generate, retry and commit only for their owner", async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), "atlas-library-test-"));
+const database = process.env.ATLAS_TEST_PERSONAL_DATABASE_URL;
+const endpoint = process.env.ATLAS_TEST_S3_ENDPOINT;
+
+test("private imports generate, retry and commit only for their owner in PostgreSQL", {
+  skip: !database || !endpoint,
+}, async (t) => {
   const image = await readFile(join(root, "public/atlas/img/desk.webp"));
   const audio = await readFile(join(root, "public/atlas/audio/uk/desk.mp3"));
   const fetchHttp = globalThis.fetch;
@@ -31,50 +35,44 @@ test("private imports generate, retry and commit only for their owner", async (t
     scene: "A desk in a school",
     tip: "一条用法提示",
   };
-  t.mock.method(globalThis, "fetch", async (input, init) => {
-    const url = new URL(input);
-    if (url.host === "model.test") {
-      if (url.pathname.endsWith("/images/generations")) {
-        if (++imageRequests === 1) return new Response(null, { status: 503 });
-        return Response.json({
-          data: [{ b64_json: image.toString("base64") }],
-        });
-      }
-      const request = JSON.parse(init.body);
-      assert.match(request.messages[1].content, /specimenword/);
-      const content = JSON.parse(request.messages[1].content).primarySense
-        ? { ex: fixture.ex }
-        : { entries: [fixture] };
-      return Response.json({
-        choices: [{ message: { content: JSON.stringify(content) } }],
-      });
+  const provider = createServer(async (req, res) => {
+    const reply = (body, type = "application/json", status = 200) => {
+      res.writeHead(status, { "Content-Type": type }).end(body);
+    };
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    if (req.url.endsWith("/images/generations")) {
+      if (++imageRequests === 1) return reply("", "text/plain", 503);
+      return reply(JSON.stringify({ data: [{ b64_json: image.toString("base64") }] }));
     }
-    if (url.host === "api.elevenlabs.io") {
+    if (req.url.includes("/text-to-speech/")) {
       voiceRequests++;
-      return new Response(audio);
+      return reply(audio, "audio/mpeg");
     }
-    return fetchHttp(input, init);
+    const request = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    assert.match(request.messages[1].content, /specimenword/);
+    const content = JSON.parse(request.messages[1].content).primarySense
+      ? { ex: fixture.ex }
+      : { entries: [fixture] };
+    reply(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }));
   });
-  const env = {
-    ATLAS_DB: join(folder, "atlas.sqlite"),
-    SUB2_BASE_URL: "https://model.test/v1",
+  provider.listen(0, "127.0.0.1");
+  await once(provider, "listening");
+  t.after(() => new Promise(resolve => provider.close(resolve)));
+  const providerOrigin = `http://127.0.0.1:${provider.address().port}`;
+  const service = await launch(t, {
+    ATLAS_DATABASE_URL: database,
+    ATLAS_PERSONAL_ONLY: "true",
+    ATLAS_S3_ENDPOINT: endpoint,
+    ATLAS_S3_BUCKET: "word-atlas-" + randomUUID(),
+    ATLAS_S3_ACCESS_KEY: process.env.ATLAS_TEST_S3_ACCESS_KEY || "wa-test-access",
+    ATLAS_S3_SECRET_KEY: process.env.ATLAS_TEST_S3_SECRET_KEY || "wa-test-secret",
+    SUB2_BASE_URL: providerOrigin + "/v1",
     SUB2_API_KEY: "fixture",
     ELEVENLABS_API_KEY: "fixture",
-  };
-  const app = createLibrary({ root, base: "/words/", env });
-  app.start();
-  const server = createServer((req, res) =>
-    app.middleware(req, res, () => res.writeHead(404).end()),
-  );
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(async () => {
-    app.stop();
-    server.close();
-    await once(server, "close");
-    await rm(folder, { recursive: true, force: true });
+    ATLAS_VOICE_URL: providerOrigin + "/v1",
   });
-  const origin = `http://127.0.0.1:${server.address().port}`;
+  const { origin } = service;
   async function api(path, { cookie, method = "GET", body, ...rest } = {}) {
     return fetchHttp(origin + "/words/api/library" + path, {
       method,
@@ -90,12 +88,20 @@ test("private imports generate, retry and commit only for their owner", async (t
   async function auth(name, path = "/register") {
     const result = await api(path, {
       method: "POST",
-      body: { name, password: "sample" },
+      body: { name, password: "sample-8" },
     });
     assert.equal(result.status, 200);
     assert.match(result.headers.get("set-cookie"), /HttpOnly; SameSite=Strict/);
     return result.headers.get("set-cookie").split(";")[0];
   }
+  const shortPassword = await api("/register", {
+    method: "POST",
+    body: { name: "abc", password: "sample7" },
+  });
+  assert.equal(shortPassword.status, 400);
+  assert.match((await shortPassword.json()).error, /8–128/);
+  await auth("abc");
+
   async function request(path, cookie, body, method = "POST") {
     const result = await api(path, { cookie, method, body });
     const data = await result.json();

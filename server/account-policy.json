@@ -1,0 +1,4 @@
+{
+  "username": { "min": 3, "max": 64, "pattern": "^[a-z0-9][a-z0-9_.@+-]*$" },
+  "password": { "min": 8, "max": 128, "legacyMin": 6, "productionBootstrapMin": 12 }
+}

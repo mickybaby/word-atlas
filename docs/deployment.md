@@ -4,7 +4,13 @@
 
 ## GitHub Actions 构建镜像
 
-拉取请求和推送到 `main` 会触发 **Docker image**，构建 Linux AMD64 镜像并用临时 PostgreSQL 验证服务启动。在默认分支手动运行工作流并勾选 `publish`，验证通过后会发布 AMD64 和 ARM64 镜像到 GitHub Container Registry，生成 `latest` 和 `sha-<完整提交哈希>` 标签。
+拉取请求和推送到 `main` 会触发 **Docker image**，构建 Linux AMD64 镜像，并使用临时 PostgreSQL 和 RustFS 验证服务启动和后端接口。运行镜像使用 Debian，包含 Rust 服务和前端静态文件。在默认分支手动运行工作流并勾选 `publish`，验证通过后会发布 AMD64 和 ARM64 镜像到 GitHub Container Registry，生成 `latest` 和 `sha-<完整提交哈希>` 标签。
+
+要发布自己的版本标签，进入仓库 **Actions → Docker image → Run workflow**，选择默认分支，勾选 `publish`，在 `image_tag` 输入 `v1.2.0`。镜像会发布为 `ghcr.io/<仓库所有者>/<仓库名>:v1.2.0`，同一次构建也会生成 `latest` 和提交哈希标签。在自己的 fork 中运行时，镜像发布到 fork 的 GHCR 命名空间。
+
+```bash
+docker pull ghcr.io/<仓库所有者>/<仓库名>:v1.2.0
+```
 
 本地构建可运行 `docker build -t word-atlas:local .`。发布后可用以下命令启动镜像。
 
@@ -31,7 +37,7 @@ location ^~ /words/ {
 }
 ```
 
-在线版应将站点请求交给 Node 服务处理。直出整个 `dist/` 目录会提供独立静态图鉴及其媒体文件。
+在线版应将站点请求交给 Axum 服务处理。直出整个 `dist/` 目录会提供独立静态图鉴及其媒体文件。
 
 ## GitHub Pages
 

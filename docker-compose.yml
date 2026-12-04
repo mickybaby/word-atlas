@@ -1,0 +1,25 @@
+version: "3.8"
+
+services:
+  word-atlas:
+    image: ghcr.io/mickybaby/word-atlas:latest
+    restart: unless-stopped
+    ports:
+      - "${ATLAS_PORT:-5188}:5188"
+    env_file:
+      - .env.local
+    environment:
+      ATLAS_HOST: 0.0.0.0
+      PORT: "5188"
+      ATLAS_REQUIRE_STORAGE: "true"
+    healthcheck:
+      test: ["CMD", "word-atlas-server", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

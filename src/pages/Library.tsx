@@ -1,4 +1,11 @@
 import {
+  password,
+  passwordHelp,
+  username,
+  usernameHelp,
+  validUsername,
+} from "../library/accountPolicy";
+import {
   BookOpen,
   ChevronDown,
   Download,
@@ -111,6 +118,7 @@ function SignIn({
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
+    if (!validUsername(form.get("name"))) return setError("用户名须为 " + usernameHelp);
     setError("");
     setBusy(true);
     try {
@@ -141,9 +149,10 @@ function SignIn({
             required
             name="name"
             autoComplete="username"
-            minLength={register ? 6 : 3}
-            maxLength={64}
+            maxLength={username.max}
+            aria-describedby={register ? "library-username-help" : undefined}
           />
+          {register && <small id="library-username-help">{usernameHelp}</small>}
         </label>
         <label>
           密码
@@ -151,12 +160,13 @@ function SignIn({
             required
             name="password"
             type="password"
-            minLength={6}
-            maxLength={128}
+            minLength={register ? password.min : password.legacyMin}
+            maxLength={password.max}
+            aria-describedby={register ? "library-password-help" : undefined}
             autoComplete={register ? "new-password" : "current-password"}
           />
+          {register && <small id="library-password-help">{passwordHelp}</small>}
         </label>
-        {register && <small>用户名和密码均至少 6 个字符。</small>}
         {register && session.invite && (
           <label>
             邀请码

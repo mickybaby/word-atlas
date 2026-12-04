@@ -1,3 +1,4 @@
+import { MemberBadge } from "./MemberBadge";
 import {
   GraduationCap,
   LogIn,
@@ -91,7 +92,7 @@ export function AccountMenu({
             <p className="account-menu-name">
               {name}
               {account.role === "member" && (
-                <span className="vip-badge">VIP 会员</span>
+                <MemberBadge />
               )}
               {account.nickname && <small>{account.name}</small>}
             </p>

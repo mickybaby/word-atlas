@@ -1,6 +1,14 @@
 import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { useId, useRef, useEffect, useState, type FormEvent } from "react";
 import { library, request, type Session } from "../library/client";
+import {
+  password as passwordPolicy,
+  passwordHelp,
+  username,
+  usernameHelp,
+  validNewPassword,
+  validUsername,
+} from "../library/accountPolicy";
 import { Logo } from "../ui/Logo";
 import { toast } from "../ui/Toast";
 import "../styles/access.css";
@@ -9,12 +17,15 @@ function PasswordField({
   label,
   name,
   existing = false,
+  hint = false,
 }: {
   label: string;
   name: string;
   existing?: boolean;
+  hint?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
+  const helpId = useId();
   return (
     <label>
       {label}
@@ -23,7 +34,9 @@ function PasswordField({
           name={name}
           type={visible ? "text" : "password"}
           required
-          maxLength={128}
+          minLength={existing ? passwordPolicy.legacyMin : passwordPolicy.min}
+          maxLength={passwordPolicy.max}
+          aria-describedby={hint ? helpId : undefined}
           autoComplete={existing ? "current-password" : "new-password"}
         />
         <button
@@ -36,6 +49,7 @@ function PasswordField({
           {visible ? <EyeOff size={17} /> : <Eye size={17} />}
         </button>
       </span>
+      {hint && <small id={helpId}>{passwordHelp}</small>}
     </label>
   );
 }
@@ -57,7 +71,7 @@ export function PasswordForm({
     const password = String(data.get("password"));
     if (password !== data.get("confirmation"))
       return setError("两次输入的新密码不一致。");
-    if (password.length < 8) return setError("新密码至少需要 8 个字符。");
+    if (!validNewPassword(password)) return setError("新密码须为 " + passwordHelp);
     setBusy(true);
     setError("");
     try {
@@ -82,7 +96,7 @@ export function PasswordForm({
       {!initial && (
         <PasswordField label="当前密码" name="currentPassword" existing />
       )}
-      <PasswordField label="新密码" name="password" />
+      <PasswordField label="新密码" name="password" hint />
       <PasswordField label="确认新密码" name="confirmation" />
       {error && (
         <p role="alert" className="warn-text">
@@ -174,8 +188,9 @@ export function AccessPage({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const password = String(data.get("password"));
-    if (registering && password.length < 8)
-      return setError("密码至少需要 8 个字符。");
+    if (!validUsername(data.get("name"))) return setError("用户名须为 " + usernameHelp);
+    if (registering && !validNewPassword(password))
+      return setError("新密码须为 " + passwordHelp);
     if (registering && password !== data.get("confirmation"))
       return setError("两次输入的密码不一致。");
     setBusy(true);
@@ -272,16 +287,19 @@ export function AccessPage({
                   <input
                     name="name"
                     required
-                    maxLength={64}
+                    maxLength={username.max}
+                    aria-describedby={registering ? "access-username-help" : undefined}
                     autoComplete="username"
                     autoCapitalize="none"
                     spellCheck={false}
                   />
+                  {registering && <small id="access-username-help">{usernameHelp}</small>}
                 </label>
                 <PasswordField
                   label="密码"
                   name="password"
                   existing={!registering}
+                  hint={registering}
                 />
                 {registering && (
                   <PasswordField label="确认密码" name="confirmation" />

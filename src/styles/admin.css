@@ -542,10 +542,6 @@
     grid-row: 1;
   }
 }
-.wa-admin .wa-pill.vip {
-  background: #463523;
-  color: #ffdea6;
-}
 .wa-admin .wa-start-link {
   margin-inline-end: auto;
 }

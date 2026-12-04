@@ -8,6 +8,7 @@
 !src/**
 !server/
 !server/**
+server/target/
 !scripts/
 !scripts/atlas/
 !scripts/atlas/prompts.json

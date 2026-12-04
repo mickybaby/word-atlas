@@ -26,7 +26,7 @@
 }
 .profile-photo small,
 .profile-fields small,
-.profile-username span {
+.profile-username > span {
   color: var(--ink-3);
   font-size: 13px;
 }

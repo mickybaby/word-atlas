@@ -1,3 +1,4 @@
+import { MemberBadge } from "../ui/MemberBadge";
 import { ImagePlus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { library, type Account, type Session } from "../library/client";
@@ -128,7 +129,7 @@ function ProfileForm({
           <strong>
             {account.name}
             {account.role === "member" && (
-              <span className="vip-badge">VIP 会员</span>
+              <MemberBadge />
             )}
           </strong>
         </div>

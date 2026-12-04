@@ -130,17 +130,3 @@
   align-items: center;
   gap: 8px;
 }
-.vip-badge {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  padding: 3px 7px;
-  margin-inline-start: 7px;
-  font-size: 12px;
-  font-weight: 750;
-  color: #ffdea6;
-  background: #463523;
-  border: 1px solid #826543;
-  border-radius: 6px;
-  vertical-align: middle;
-}

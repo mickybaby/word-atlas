@@ -1,3 +1,11 @@
+import {
+  password as passwordPolicy,
+  passwordHelp,
+  username,
+  usernameHelp,
+  validUsername,
+} from "../library/accountPolicy";
+import { MemberBadge } from "../ui/MemberBadge";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -168,6 +176,10 @@ function UserManagement({ actor }: { actor: Account }) {
     setError("");
     const data = new FormData(event.currentTarget);
     try {
+      if (dialog.type === "create" && !validUsername(data.get("name"))) {
+        setError("用户名须为 " + usernameHelp);
+        return;
+      }
       const password = data.get("password");
       if (dialog.type === "create")
         await manage(
@@ -277,9 +289,7 @@ function UserManagement({ actor }: { actor: Account }) {
                 </small>
               </td>
               <td>
-                <Pill tone={user.role === "member" ? "vip" : ""}>
-                  {roleLabels[user.role]}
-                </Pill>
+                {user.role === "member" ? <MemberBadge /> : <Pill>{roleLabels[user.role]}</Pill>}
               </td>
               <td>
                 <Pill tone={user.enabled ? "good" : ""}>
@@ -331,10 +341,11 @@ function UserManagement({ actor }: { actor: Account }) {
                 <input
                   name="name"
                   required
-                  minLength={3}
-                  maxLength={64}
+                  maxLength={username.max}
+                  aria-describedby="admin-username-help"
                   autoComplete="off"
                 />
+                <small id="admin-username-help">{usernameHelp}</small>
               </label>
             )}
             {dialog.type !== "edit" && (
@@ -344,10 +355,12 @@ function UserManagement({ actor }: { actor: Account }) {
                   name="password"
                   type="password"
                   required
-                  minLength={8}
-                  maxLength={128}
+                  minLength={passwordPolicy.min}
+                  maxLength={passwordPolicy.max}
+                  aria-describedby="admin-password-help"
                   autoComplete="new-password"
                 />
+                <small id="admin-password-help">{passwordHelp}</small>
               </label>
             )}
             {dialog.type !== "reset" && (
