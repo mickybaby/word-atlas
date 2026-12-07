@@ -43,6 +43,8 @@ location ^~ /words/ {
 
 GitHub Pages 可托管独立的静态版本。在线版需要运行上述应用镜像并连接 PostgreSQL 和 RustFS。
 
+头像支持上传最大 100 MB 的 PNG、JPEG 或 WebP，服务端将长边缩至最多 512 像素并以 WebP 存入 RustFS。若 HTTPS 反向代理限制请求体大小，请将其配置为至少 101 MiB，以容纳图片及表单。
+
 ## 体积
 
 插画与音频合计约数百 MB。建议在 CDN 后部署，或按需只发布 `thumb/` 和部分音频。

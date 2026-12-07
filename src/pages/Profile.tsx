@@ -7,7 +7,7 @@ import { Avatar } from "../ui/Avatar";
 import { toast } from "../ui/Toast";
 import "../styles/profile.css";
 
-const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+const MAX_AVATAR_BYTES = 100 * 1024 * 1024;
 const supported = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 function ProfileForm({
@@ -47,7 +47,7 @@ function ProfileForm({
       file.size > MAX_AVATAR_BYTES ||
       !supported.has(file.type)
     ) {
-      setError("请选择不超过 2 MB 的 PNG、JPEG 或 WebP 图片。");
+      setError("请选择不超过 100 MB 的 PNG、JPEG 或 WebP 图片。");
       return;
     }
     setError("");
@@ -107,7 +107,7 @@ function ProfileForm({
             }}
           />
         </label>
-        <small>PNG、JPEG 或 WebP，最大 2 MB</small>
+        <small>PNG、JPEG 或 WebP，最大 100 MB，上传后自动压缩</small>
         {(file || account.avatar) && (
           <button
             type="button"

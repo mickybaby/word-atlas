@@ -122,6 +122,12 @@ test("private imports generate, retry and commit only for their owner in Postgre
   await t.test(
     "profiles and avatar images are scoped to the active account",
     async () => {
+      // A valid WebP with a large optional chunk simulates an original over the old 2 MB limit.
+      const extra = Buffer.alloc(8 + 3 * 1024 * 1024);
+      extra.write("JUNK");
+      extra.writeUInt32LE(extra.length - 8, 4);
+      const original = Buffer.concat([image, extra]);
+      original.writeUInt32LE(original.length - 8, 4);
       const { user } = await (await api("/session", { cookie: alice })).json();
       const form = new FormData();
       form.set("owner", user.id);
@@ -129,7 +135,7 @@ test("private imports generate, retry and commit only for their owner in Postgre
       form.set("bio", "在学习英语。");
       form.set(
         "avatar",
-        new Blob([image], { type: "image/webp" }),
+        new Blob([original], { type: "image/webp" }),
         "avatar.webp",
       );
       const sendProfile = (cookie) =>
@@ -150,9 +156,13 @@ test("private imports generate, retry and commit only for their owner in Postgre
         fetchHttp(origin + saved.avatar, { headers: cookie ? { cookie } : {} });
       const own = await asset(alice);
       assert.equal(own.headers.get("content-type"), "image/webp");
-      assert.deepEqual(Buffer.from(await own.arrayBuffer()), image);
+      const compressed = Buffer.from(await own.arrayBuffer());
+      assert.equal(compressed.toString("ascii", 8, 12), "WEBP");
+      assert.ok(compressed.length < original.length / 4);
       assert.equal((await asset(bob)).status, 404);
       assert.equal((await asset()).status, 401);
+      form.set("avatar", new Blob([original.subarray(0, 32)], { type: "image/webp" }), "broken.webp");
+      assert.equal((await sendProfile(alice)).status, 400);
       const newSession = await auth("alice1", "/login");
       assert.deepEqual(
         (await (await api("/session", { cookie: newSession })).json()).user,
